@@ -1,6 +1,8 @@
 package com.cdulibangent.screenrecorder
 
 import android.app.Activity
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
@@ -10,6 +12,7 @@ class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var status: TextView
     private lateinit var result: TextView
+    private val requestCaptureCode = 7301
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -17,6 +20,29 @@ class MainActivity : Activity() {
         status = findViewById(R.id.status)
         result = findViewById(R.id.config_result)
         findViewById<Button>(R.id.auto_optimize).setOnClickListener { optimize() }
+        findViewById<Button>(R.id.start_recording).setOnClickListener {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            @Suppress("DEPRECATION")
+            startActivityForResult(manager.createScreenCaptureIntent(), requestCaptureCode)
+        }
+        findViewById<Button>(R.id.stop_recording).setOnClickListener {
+            startService(Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_STOP))
+            status.text = "Đã gửi lệnh dừng ghi hình"
+        }
+    }
+
+    @Deprecated("Uses the platform activity result API for compatibility without extra dependencies")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != requestCaptureCode) return
+        if (resultCode == RESULT_OK && data != null) {
+            val serviceIntent = Intent(this, RecordingService::class.java).apply {
+                putExtra(RecordingService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(RecordingService.EXTRA_RESULT_DATA, data)
+            }
+            startForegroundService(serviceIntent)
+            status.text = "Đã gửi yêu cầu bắt đầu ghi hình"
+        } else status.text = "Quyền chia sẻ màn hình chưa được cấp"
     }
 
     private fun optimize() {
@@ -25,19 +51,19 @@ class MainActivity : Activity() {
             val report = runCatching { DeviceCapabilityAnalyzer(applicationContext).analyze() }
             runOnUiThread {
                 report.onSuccess { r ->
+                    RecorderConfigStore.save(applicationContext, r.recommended)
                     val c = r.recommended
                     result.text = buildString {
-                        append("Đề xuất: ${c.resolutionLabel} · ${c.fps} FPS\n")
+                        append("Đề xuất đã lưu: ${c.resolutionLabel} · ${c.fps} FPS\n")
                         append("${c.codecLabel} · ${c.bitrate / 1_000_000} Mbps\n")
-                        append("Encoder: ${c.hardwareEncoderName ?: "Chưa có encoder phần cứng phù hợp"}\n")
+                        append("Encoder: ${c.hardwareEncoderName ?: "Không có encoder phần cứng phù hợp"}\n")
                         append("CPU: ${r.cpuCores} cores · RAM trống: ${r.availableRamBytes / 1_000_000} MB\n")
                         append("Bộ nhớ trống: ${r.storageBytes / 1_000_000_000} GB")
                         r.notes.forEach { append("\n• ").append(it) }
-                        append("\n\nĐây là đề xuất ban đầu, chưa phải cam kết FPS duy trì.")
                     }
-                    status.text = "Phân tích hoàn tất"
+                    status.text = "AUTO OPTIMIZE hoàn tất"
                 }.onFailure {
-                    status.text = "Không thể phân tích thiết bị"
+                    status.text = "Phân tích thất bại"
                     result.text = it.message ?: "Lỗi không xác định"
                 }
             }
