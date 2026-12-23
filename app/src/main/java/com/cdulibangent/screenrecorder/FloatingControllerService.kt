@@ -102,12 +102,19 @@ class FloatingControllerService : Service() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("overlay_state", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
     override fun onDestroy() {
         panel?.let { runCatching { windowManager.removeView(it) } }
         bubble?.let { runCatching { windowManager.removeView(it) } }
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
-    companion object { const val CHANNEL = "floating_controls"; const val NOTIFICATION_ID = 402 }
+    companion object { const val CHANNEL = "floating_controls"; const val NOTIFICATION_ID = 402; const val ACTION_STOP = "com.cdulibangent.screenrecorder.FLOATING_STOP" }
 }
