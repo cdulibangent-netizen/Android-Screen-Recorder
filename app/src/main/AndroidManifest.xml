@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -16,6 +17,11 @@
         </activity>
         <service android:name=".RecordingService" android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />
-        <service android:name=".FloatingControllerService" android:exported="false" />
+        <service android:name=".FloatingControllerService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-visible floating screen recorder controls that remain available while the user switches apps, allowing the user to start, pause, resume, and stop recording." />
+        </service>
     </application>
 </manifest>
