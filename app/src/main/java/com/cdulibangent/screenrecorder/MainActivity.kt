@@ -21,6 +21,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var result: TextView
     private val requestCaptureCode = 7301
+    private var waitingForOverlayPermission = false
+    private val overlayPrefs by lazy { getSharedPreferences("overlay_state", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +39,26 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.floating_control).setOnClickListener { enableFloatingControl() }
         findViewById<Button>(R.id.video_library).setOnClickListener { showVideoLibrary() }
         showSavedConfig()
+        refreshOverlayButton()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (waitingForOverlayPermission) {
+            waitingForOverlayPermission = false
+            if (Settings.canDrawOverlays(this)) {
+                startFloatingController()
+                status.text = "Đã cấp quyền. Điều khiển nổi đang bật."
+            } else {
+                status.text = "Chưa có quyền hiển thị trên ứng dụng khác. Cậu có thể bật lại bất cứ lúc nào."
+            }
+        }
+        refreshOverlayButton()
+    }
+
+    private fun refreshOverlayButton() {
+        val enabled = overlayPrefs.getBoolean("enabled", false)
+        findViewById<Button>(R.id.floating_control).text = if (enabled) "TẮT ĐIỀU KHIỂN NỔI" else "BẬT ĐIỀU KHIỂN NỔI"
     }
 
     private fun showSavedConfig() {
@@ -127,14 +149,29 @@ class MainActivity : Activity() {
     }
 
     private fun enableFloatingControl() {
-        if (!Settings.canDrawOverlays(this)) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            status.text = "Hãy cấp quyền hiển thị trên ứng dụng khác, sau đó quay lại bật điều khiển nổi."
+        if (overlayPrefs.getBoolean("enabled", false)) {
+            stopService(Intent(this, FloatingControllerService::class.java).setAction(FloatingControllerService.ACTION_STOP))
+            overlayPrefs.edit().putBoolean("enabled", false).apply()
+            status.text = "Đã tắt điều khiển nổi."
+            refreshOverlayButton()
             return
         }
+        if (!Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = true
+            status.text = "Hãy bật quyền “Hiển thị trên ứng dụng khác”. Ứng dụng sẽ tự bật nút nổi khi cậu quay lại."
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        startFloatingController()
+        status.text = "Điều khiển nổi đã bật. Chạm bong bóng để mở bảng điều khiển."
+    }
+
+    private fun startFloatingController() {
+        if (!Settings.canDrawOverlays(this)) return
         val intent = Intent(this, FloatingControllerService::class.java)
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-        status.text = "Điều khiển nổi đã bật. Chạm nút tím để mở bảng điều khiển."
+        overlayPrefs.edit().putBoolean("enabled", true).apply()
+        refreshOverlayButton()
     }
 
     private fun showVideoLibrary() {
@@ -192,8 +229,10 @@ class MainActivity : Activity() {
             val report = runCatching { DeviceCapabilityAnalyzer(applicationContext).analyze() }
             runOnUiThread {
                 report.onSuccess { r ->
-                    RecorderConfigStore.save(applicationContext, r.recommended)
-                    val c = r.recommended
+                    val previous = RecorderConfigStore.read(applicationContext)
+                    val optimized = r.recommended.copy(microphoneEnabled = previous.microphoneEnabled)
+                    RecorderConfigStore.save(applicationContext, optimized)
+                    val c = optimized
                     result.text = buildString {
                         append("Đề xuất đã lưu: ${c.resolutionLabel} · ${c.fps} FPS\n")
                         append("${c.codecLabel} · ${c.bitrate / 1_000_000} Mbps\n")
