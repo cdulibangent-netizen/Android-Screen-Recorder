@@ -17,7 +17,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Lightweight, user-controlled overlay. Recording itself remains in RecordingService. */
+/** Lightweight draggable overlay; capture and encoding stay in the recording foreground service. */
 class FloatingControllerService : Service() {
     private lateinit var windowManager: WindowManager
     private var bubble: TextView? = null
@@ -27,29 +27,23 @@ class FloatingControllerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createChannel()
-        val notification = if (Build.VERSION.SDK_INT >= 26)
-            Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.presence_video_online)
-                .setContentTitle("Screen Recorder").setContentText("Điều khiển nổi đang bật").setOngoing(true).build()
-        else @Suppress("DEPRECATION") Notification.Builder(this)
-            .setSmallIcon(android.R.drawable.presence_video_online).setContentTitle("Screen Recorder")
-            .setContentText("Điều khiển nổi đang bật").setOngoing(true).build()
-        startForeground(NOTIFICATION_ID, notification)
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, "Floating controls", NotificationManager.IMPORTANCE_LOW))
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+        startForeground(NOTIFICATION_ID, builder.setSmallIcon(android.R.drawable.presence_video_online)
+            .setContentTitle("Screen Recorder").setContentText("Điều khiển nổi đang bật").setOngoing(true).build())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         showBubble()
     }
 
     private fun showBubble() {
         val view = TextView(this).apply {
-            text = "●"
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setTextColor(0xFFFFFFFF.toInt())
+            text = "●"; textSize = 23f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
             setTypeface(typeface, Typeface.BOLD)
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0xEE625BFF.toInt())
-                setStroke(dp(2), 0xFFFFFFFF.toInt())
+                setColor(0xEE625BFF.toInt()); setStroke(dp(2), 0xFFFFFFFF.toInt())
             }
             elevation = dp(8).toFloat()
         }
@@ -74,8 +68,7 @@ class FloatingControllerService : Service() {
                 return true
             }
         })
-        bubble = view
-        windowManager.addView(view, params)
+        bubble = view; windowManager.addView(view, params)
     }
 
     private fun togglePanel() {
@@ -88,33 +81,26 @@ class FloatingControllerService : Service() {
         }
         fun action(label: String, callback: () -> Unit) {
             box.addView(Button(this).apply { text = label; setOnClickListener { callback() } },
-                LinearLayout.LayoutParams(dp(156), dp(48)))
+                LinearLayout.LayoutParams(dp(168), dp(46)))
         }
         action("MỞ ỨNG DỤNG / BẮT ĐẦU") {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             togglePanel()
         }
+        action("TẠM DỪNG") { startService(Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_PAUSE)) }
+        action("TIẾP TỤC") { startService(Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_RESUME)) }
         action("DỪNG GHI HÌNH") {
-            startService(Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_STOP))
-            togglePanel()
+            startService(Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_STOP)); togglePanel()
         }
         action("THU GỌN") { togglePanel() }
         val p = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = params.x; y = params.y + dp(62)
-        }
-        panel = box; expanded = true
-        windowManager.addView(box, p)
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = params.x; y = params.y + dp(62) }
+        panel = box; expanded = true; windowManager.addView(box, p)
     }
 
-    private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Floating controls", NotificationManager.IMPORTANCE_LOW))
-    }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
     override fun onDestroy() {
