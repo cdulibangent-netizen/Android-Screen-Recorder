@@ -18,13 +18,19 @@
             android:background="#1B2230" android:padding="16dp"
             android:text="Chưa có cấu hình đề xuất." android:textColor="#E7ECF7" />
         <Button android:id="@+id/start_recording" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="28dp"
+            android:layout_height="wrap_content" android:layout_marginTop="24dp"
             android:text="START RECORDING" />
         <Button android:id="@+id/stop_recording" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="8dp"
             android:text="STOP RECORDING" />
+        <Button android:id="@+id/floating_control" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:text="ENABLE FLOATING CONTROL" />
+        <Button android:id="@+id/video_library" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:text="VIDEO LIBRARY" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="28dp" android:text="MILESTONE 2 · HARDWARE RECORDING PIPELINE"
+            android:layout_marginTop="28dp" android:text="MILESTONE 3 · FLOATING CONTROL + VIDEO LIBRARY"
             android:textColor="#7C8CFF" android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>
