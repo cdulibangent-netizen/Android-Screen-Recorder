@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -34,9 +35,20 @@ class RecordingService : Service() {
             ACTION_RESUME -> { recorder?.resume(); paused = false; updateNotification("Đang ghi màn hình"); return START_NOT_STICKY }
         }
         if (recorder != null) return START_NOT_STICKY
+        val config = RecorderConfigStore.read(this)
+        if (config.microphoneEnabled && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.e("RecordingService", "Microphone is enabled but RECORD_AUDIO permission is missing")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val notification = notification("Đang khởi tạo ghi màn hình")
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        else startForeground(NOTIFICATION_ID, notification)
+        if (Build.VERSION.SDK_INT >= 29) {
+            var serviceTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            if (config.microphoneEnabled && Build.VERSION.SDK_INT >= 30) {
+                serviceTypes = serviceTypes or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            startForeground(NOTIFICATION_ID, notification, serviceTypes)
+        } else startForeground(NOTIFICATION_ID, notification)
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         else { @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_RESULT_DATA) }
@@ -48,7 +60,7 @@ class RecordingService : Service() {
             mediaProjection.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() { stopRecording() }
             }, mainHandler)
-            val activeRecorder = MediaProjectionRecorder(this, mediaProjection, RecorderConfigStore.read(this))
+            val activeRecorder = MediaProjectionRecorder(this, mediaProjection, config)
             recorder = activeRecorder
             activeRecorder.start()
             updateNotification("Đang ghi màn hình")
