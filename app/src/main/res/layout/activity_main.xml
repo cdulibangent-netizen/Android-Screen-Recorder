@@ -13,6 +13,9 @@
         <Button android:id="@+id/auto_optimize" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="24dp"
             android:text="AUTO OPTIMIZE" />
+        <Button android:id="@+id/recording_settings" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:text="RECORDING SETTINGS" />
         <TextView android:id="@+id/config_result" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="12dp"
             android:background="#1B2230" android:padding="16dp"
@@ -30,7 +33,7 @@
             android:layout_height="wrap_content" android:layout_marginTop="8dp"
             android:text="VIDEO LIBRARY" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="28dp" android:text="MILESTONE 3 · FLOATING CONTROL + VIDEO LIBRARY"
+            android:layout_marginTop="28dp" android:text="MILESTONE 4 · RECORDING SETTINGS"
             android:textColor="#7C8CFF" android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>
