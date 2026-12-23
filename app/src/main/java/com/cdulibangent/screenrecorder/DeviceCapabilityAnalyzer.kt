@@ -71,10 +71,15 @@ class DeviceCapabilityAnalyzer(private val context: Context) {
                 val video = caps.videoCapabilities ?: continue
                 val hardware = if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated else
                     !info.name.startsWith("OMX.google.", true) && !info.name.startsWith("c2.android.", true)
-                list += Encoder(info.name, mime.lowercase(), hardware,
-                    video.supportedWidths.upper, video.supportedHeights.upper,
-                    video.getSupportedFrameRatesFor( minOf(video.supportedWidths.upper, 1920).coerceAtLeast(2),
-                        minOf(video.supportedHeights.upper, 1080).coerceAtLeast(2)).upper.toInt())
+                val maxWidth = video.supportedWidths.upper
+                val maxHeight = video.supportedHeights.upper
+                val maxFps = runCatching {
+                    video.getSupportedFrameRatesFor(
+                        minOf(maxWidth, 1920).coerceAtLeast(2),
+                        minOf(maxHeight, 1080).coerceAtLeast(2)
+                    ).upper.toInt()
+                }.getOrDefault(30)
+                list += Encoder(info.name, mime.lowercase(), hardware, maxWidth, maxHeight, maxFps)
             }
         }
         return list.distinctBy { it.name + it.mime }
