@@ -18,13 +18,14 @@ import android.view.Surface
 import android.view.WindowManager
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** MediaProjection -> VirtualDisplay -> surface-input MediaCodec -> MediaMuxer -> MediaStore. */
+/** Hardware capture pipeline. Pause detaches the capture surface without restarting the encoder. */
 class MediaProjectionRecorder(
     private val context: Context,
     private val projection: MediaProjection,
     private val config: RecorderConfig
 ) {
     private val stopping = AtomicBoolean(false)
+    @Volatile private var paused = false
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
     private var display: VirtualDisplay? = null
@@ -41,9 +42,7 @@ class MediaProjectionRecorder(
             MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
                 it.isEncoder && it.name == name && it.supportedTypes.any { t -> t.equals(mime, true) }
             }
-        } ?: findHardwareEncoder(mime)
-            ?: throw IllegalStateException("No compatible hardware encoder for $mime")
-
+        } ?: findHardwareEncoder(mime) ?: throw IllegalStateException("No compatible hardware encoder for $mime")
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecord_${System.currentTimeMillis()}.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -71,15 +70,12 @@ class MediaProjectionRecorder(
             outputCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             surface = outputCodec.createInputSurface()
             outputCodec.start()
-
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-            display = projection.createVirtualDisplay(
-                "AndroidScreenRecorder", config.width, config.height, metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null
-            ) ?: throw IllegalStateException("Cannot create virtual display")
-
+            display = projection.createVirtualDisplay("AndroidScreenRecorder", config.width, config.height,
+                metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
+                ?: throw IllegalStateException("Cannot create virtual display")
             drainThread = Thread({ drain(outputCodec, outputMuxer) }, "Recorder-EncoderDrain").apply {
                 priority = Thread.NORM_PRIORITY
                 start()
@@ -88,6 +84,18 @@ class MediaProjectionRecorder(
             release(deleteOutput = true)
             throw error
         }
+    }
+
+    @Synchronized fun pause() {
+        if (stopping.get() || paused) return
+        display?.setSurface(null)
+        paused = true
+    }
+
+    @Synchronized fun resume() {
+        if (stopping.get() || !paused) return
+        display?.setSurface(surface)
+        paused = false
     }
 
     fun stop() {
@@ -120,8 +128,7 @@ class MediaProjectionRecorder(
                     index >= 0 -> {
                         val buffer = outputCodec.getOutputBuffer(index)
                         if (buffer != null && info.size > 0 && muxerStarted) {
-                            buffer.position(info.offset)
-                            buffer.limit(info.offset + info.size)
+                            buffer.position(info.offset); buffer.limit(info.offset + info.size)
                             outputMuxer.writeSampleData(track, buffer, info)
                         }
                         eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
@@ -147,8 +154,7 @@ class MediaProjectionRecorder(
     private fun release(deleteOutput: Boolean) {
         runCatching { display?.release() }; display = null
         runCatching { surface?.release() }; surface = null
-        runCatching { codec?.stop() }
-        runCatching { codec?.release() }; codec = null
+        runCatching { codec?.stop() }; runCatching { codec?.release() }; codec = null
         runCatching { muxer?.release() }; muxer = null
         runCatching { descriptor?.close() }; descriptor = null
         outputUri?.let { uri ->
