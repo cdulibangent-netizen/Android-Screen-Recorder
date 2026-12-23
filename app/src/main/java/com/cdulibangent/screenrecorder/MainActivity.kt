@@ -1,6 +1,8 @@
 package com.cdulibangent.screenrecorder
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -39,7 +41,7 @@ class MainActivity : Activity() {
 
     private fun showSavedConfig() {
         val c = RecorderConfigStore.read(this)
-        result.text = "Cấu hình hiện tại: ${c.resolutionLabel} · ${c.fps} FPS\n${c.codecLabel} · ${c.bitrate / 1_000_000.0} Mbps"
+        result.text = "Cấu hình hiện tại: ${c.resolutionLabel} · ${c.fps} FPS\n${c.codecLabel} · ${c.bitrate / 1_000_000.0} Mbps\nMicrophone: ${if (c.microphoneEnabled) "Bật" else "Tắt"}"
     }
 
     private fun showRecordingSettings() {
@@ -73,7 +75,37 @@ class MainActivity : Activity() {
                 showSavedConfig()
                 status.text = "Đã lưu cấu hình ghi hình. Áp dụng cho lần quay tiếp theo."
                 dialog.dismiss()
-            }.setNegativeButton("Đóng", null).show()
+            }.setNeutralButton(if (current.microphoneEnabled) "Tắt microphone" else "Bật microphone") { _, _ -> toggleMicrophone() }.setNegativeButton("Đóng", null).show()
+    }
+
+
+    private fun toggleMicrophone() {
+        val current = RecorderConfigStore.read(this)
+        if (current.microphoneEnabled) {
+            RecorderConfigStore.save(this, current.copy(microphoneEnabled = false))
+            status.text = "Thu âm microphone đã tắt."
+            showSavedConfig()
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            RecorderConfigStore.save(this, current.copy(microphoneEnabled = true))
+            status.text = "Đã bật thu âm microphone cho lần quay tiếp theo."
+            showSavedConfig()
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7302)
+        }
+    }
+
+    @Deprecated("Platform permission callback")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 7302) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            val current = RecorderConfigStore.read(this)
+            RecorderConfigStore.save(this, current.copy(microphoneEnabled = true))
+            status.text = "Đã cấp quyền microphone. Cấu hình sẽ áp dụng cho lần quay tiếp theo."
+        } else {
+            status.text = "Chưa được cấp quyền microphone; thu âm vẫn đang tắt."
+        }
+        showSavedConfig()
     }
 
     private fun screenSize(): Point {
