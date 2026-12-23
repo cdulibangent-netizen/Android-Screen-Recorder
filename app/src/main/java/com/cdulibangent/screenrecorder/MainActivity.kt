@@ -4,6 +4,9 @@ import android.app.Activity
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
@@ -23,6 +26,14 @@ class MainActivity : Activity() {
     private val requestCaptureCode = 7301
     private var waitingForOverlayPermission = false
     private val overlayPrefs by lazy { getSharedPreferences("overlay_state", MODE_PRIVATE) }
+    private var overlayReceiverRegistered = false
+    private val overlayStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshOverlayButton()
+            intent?.getStringExtra(FloatingControllerService.EXTRA_MESSAGE)
+                ?.takeIf { it.isNotBlank() }?.let { status.text = it }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +51,28 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.video_library).setOnClickListener { showVideoLibrary() }
         showSavedConfig()
         refreshOverlayButton()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!overlayReceiverRegistered) {
+            val filter = IntentFilter(FloatingControllerService.ACTION_STATE_CHANGED)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(overlayStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(overlayStateReceiver, filter)
+            }
+            overlayReceiverRegistered = true
+        }
+    }
+
+    override fun onStop() {
+        if (overlayReceiverRegistered) {
+            runCatching { unregisterReceiver(overlayStateReceiver) }
+            overlayReceiverRegistered = false
+        }
+        super.onStop()
     }
 
     override fun onResume() {
@@ -167,10 +200,21 @@ class MainActivity : Activity() {
     }
 
     private fun startFloatingController() {
-        if (!Settings.canDrawOverlays(this)) return
+        if (!Settings.canDrawOverlays(this)) {
+            status.text = "Quyền hiển thị trên ứng dụng khác chưa được bật."
+            overlayPrefs.edit().putBoolean("enabled", false).apply()
+            refreshOverlayButton()
+            return
+        }
+        overlayPrefs.edit().putBoolean("enabled", false).apply()
         val intent = Intent(this, FloatingControllerService::class.java)
-        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-        overlayPrefs.edit().putBoolean("enabled", true).apply()
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            status.text = "Đang khởi chạy điều khiển nổi…"
+        } catch (error: Exception) {
+            overlayPrefs.edit().putBoolean("enabled", false).apply()
+            status.text = "Không thể khởi chạy điều khiển nổi: ${error.localizedMessage ?: error.javaClass.simpleName}"
+        }
         refreshOverlayButton()
     }
 
