@@ -10,6 +10,8 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
 import android.app.AlertDialog
+import android.graphics.Point
+import android.view.WindowManager
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -17,12 +19,14 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var result: TextView
     private val requestCaptureCode = 7301
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         status = findViewById(R.id.status)
         result = findViewById(R.id.config_result)
         findViewById<Button>(R.id.auto_optimize).setOnClickListener { optimize() }
+        findViewById<Button>(R.id.recording_settings).setOnClickListener { showRecordingSettings() }
         findViewById<Button>(R.id.start_recording).setOnClickListener { requestRecordingPermission() }
         findViewById<Button>(R.id.stop_recording).setOnClickListener {
             startService(Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_STOP))
@@ -30,7 +34,59 @@ class MainActivity : Activity() {
         }
         findViewById<Button>(R.id.floating_control).setOnClickListener { enableFloatingControl() }
         findViewById<Button>(R.id.video_library).setOnClickListener { showVideoLibrary() }
+        showSavedConfig()
     }
+
+    private fun showSavedConfig() {
+        val c = RecorderConfigStore.read(this)
+        result.text = "Cấu hình hiện tại: ${c.resolutionLabel} · ${c.fps} FPS\n${c.codecLabel} · ${c.bitrate / 1_000_000.0} Mbps"
+    }
+
+    private fun showRecordingSettings() {
+        val presets = arrayOf(
+            "Tiết kiệm · 480p · 30 FPS",
+            "Cân bằng · 720p · 30 FPS",
+            "Mượt · 720p · 60 FPS",
+            "Chất lượng cao · 1080p · 30 FPS",
+            "Chất lượng cao + mượt · 1080p · 60 FPS"
+        )
+        val current = RecorderConfigStore.read(this)
+        val selected = when {
+            minOf(current.width, current.height) >= 1000 && current.fps >= 60 -> 4
+            minOf(current.width, current.height) >= 1000 -> 3
+            minOf(current.width, current.height) >= 700 && current.fps >= 60 -> 2
+            minOf(current.width, current.height) >= 700 -> 1
+            else -> 0
+        }
+        AlertDialog.Builder(this).setTitle("Recording Settings")
+            .setSingleChoiceItems(presets, selected) { dialog, which ->
+                val shortEdge = when (which) { 0 -> 480; 1, 2 -> 720; else -> 1080 }
+                val fps = if (which == 2 || which == 4) 60 else 30
+                val size = screenSize()
+                val sourceShort = minOf(size.x, size.y).coerceAtLeast(480)
+                val scale = minOf(1f, shortEdge.toFloat() / sourceShort)
+                val width = even(size.x * scale)
+                val height = even(size.y * scale)
+                val bitrate = when (shortEdge) { 480 -> 2_500_000; 720 -> 5_000_000; else -> 8_000_000 }
+                val updated = current.copy(width = width, height = height, fps = fps, bitrate = bitrate)
+                RecorderConfigStore.save(this, updated)
+                showSavedConfig()
+                status.text = "Đã lưu cấu hình ghi hình. Áp dụng cho lần quay tiếp theo."
+                dialog.dismiss()
+            }.setNegativeButton("Đóng", null).show()
+    }
+
+    private fun screenSize(): Point {
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        return if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val b = wm.currentWindowMetrics.bounds
+            Point(b.width(), b.height())
+        } else {
+            @Suppress("DEPRECATION") val display = wm.defaultDisplay
+            Point().also { @Suppress("DEPRECATION") display.getRealSize(it) }
+        }
+    }
+    private fun even(value: Float) = value.toInt().coerceAtLeast(2) and -2
 
     private fun requestRecordingPermission() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
