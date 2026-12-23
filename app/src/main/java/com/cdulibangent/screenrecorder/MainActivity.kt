@@ -51,6 +51,19 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.video_library).setOnClickListener { showVideoLibrary() }
         showSavedConfig()
         refreshOverlayButton()
+        handleOverlayCommand(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOverlayCommand(intent)
+    }
+
+    private fun handleOverlayCommand(incoming: Intent?) {
+        if (incoming?.action != ACTION_OVERLAY_START_RECORDING) return
+        incoming.action = null
+        window.decorView.post { requestRecordingPermission() }
     }
 
     override fun onStart() {
@@ -176,9 +189,13 @@ class MainActivity : Activity() {
     private fun even(value: Float) = value.toInt().coerceAtLeast(2) and -2
 
     private fun requestRecordingPermission() {
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        @Suppress("DEPRECATION")
-        startActivityForResult(manager.createScreenCaptureIntent(), requestCaptureCode)
+        try {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            @Suppress("DEPRECATION")
+            startActivityForResult(manager.createScreenCaptureIntent(), requestCaptureCode)
+        } catch (error: Exception) {
+            status.text = "Không thể mở xác nhận quay màn hình: ${error.localizedMessage ?: error.javaClass.simpleName}"
+        }
     }
 
     private fun enableFloatingControl() {
@@ -262,8 +279,12 @@ class MainActivity : Activity() {
                 putExtra(RecordingService.EXTRA_RESULT_CODE, resultCode)
                 putExtra(RecordingService.EXTRA_RESULT_DATA, data)
             }
-            startForegroundService(serviceIntent)
-            status.text = "Đã gửi yêu cầu bắt đầu ghi hình"
+            try {
+                startForegroundService(serviceIntent)
+                status.text = "Đã gửi yêu cầu bắt đầu ghi hình"
+            } catch (error: Exception) {
+                status.text = "Không thể khởi chạy ghi hình: ${error.localizedMessage ?: error.javaClass.simpleName}"
+            }
         } else status.text = "Quyền chia sẻ màn hình chưa được cấp"
     }
 
@@ -294,4 +315,8 @@ class MainActivity : Activity() {
         }
     }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
+
+    companion object {
+        const val ACTION_OVERLAY_START_RECORDING = "com.cdulibangent.screenrecorder.OVERLAY_START_RECORDING"
+    }
 }
