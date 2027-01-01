@@ -66,6 +66,13 @@
                 android:layout_height="48dp"
                 android:layout_marginTop="8dp"
                 android:text="DỪNG GHI HÌNH" />
+
+            <Button
+                android:id="@+id/recording_settings"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="CÀI ĐẶT GHI HÌNH" />
         </LinearLayout>
 
         <LinearLayout
@@ -118,11 +125,18 @@
                 android:textStyle="bold" />
 
             <Button
-                android:id="@+id/floating_toggle"
+                android:id="@+id/floating_control"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="12dp"
                 android:text="BẬT ĐIỀU KHIỂN NỔI" />
+
+            <Button
+                android:id="@+id/video_library"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="THƯ VIỆN VIDEO" />
         </LinearLayout>
 
         <TextView
