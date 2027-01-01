@@ -82,6 +82,8 @@ class RecordingService : Service() {
     }
 
     private fun publishState(forceIdle: Boolean = false) {
+        isRecordingNow = !forceIdle && recorder != null
+        isPausedNow = !forceIdle && paused
         sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).apply {
             putExtra(EXTRA_RECORDING, !forceIdle && recorder != null)
             putExtra(EXTRA_PAUSED, !forceIdle && paused)
@@ -103,6 +105,8 @@ class RecordingService : Service() {
     override fun onDestroy() { if (!stopping) stopRecording(); super.onDestroy() }
 
     companion object {
+        @Volatile var isRecordingNow: Boolean = false
+        @Volatile var isPausedNow: Boolean = false
         const val ACTION_STOP = "com.cdulibangent.screenrecorder.STOP"
         const val ACTION_PAUSE = "com.cdulibangent.screenrecorder.PAUSE"
         const val ACTION_RESUME = "com.cdulibangent.screenrecorder.RESUME"
