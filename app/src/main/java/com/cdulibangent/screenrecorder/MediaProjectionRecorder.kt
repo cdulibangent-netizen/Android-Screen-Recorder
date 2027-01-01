@@ -25,6 +25,7 @@ class MediaProjectionRecorder(
     private val config: RecorderConfig
 ) {
     private val stopping = AtomicBoolean(false)
+    @Volatile private var paused = false
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
     private var display: VirtualDisplay? = null
@@ -41,8 +42,7 @@ class MediaProjectionRecorder(
             MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
                 it.isEncoder && it.name == name && it.supportedTypes.any { t -> t.equals(mime, true) }
             }
-        } ?: findHardwareEncoder(mime)
-            ?: throw IllegalStateException("No compatible hardware encoder for $mime")
+        } ?: findHardwareEncoder(mime) ?: throw IllegalStateException("No compatible hardware encoder for $mime")
 
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecord_${System.currentTimeMillis()}.mp4")
@@ -81,21 +81,25 @@ class MediaProjectionRecorder(
             ) ?: throw IllegalStateException("Cannot create virtual display")
 
             drainThread = Thread({ drain(outputCodec, outputMuxer) }, "Recorder-EncoderDrain").apply {
-                priority = Thread.NORM_PRIORITY
-                start()
+                priority = Thread.NORM_PRIORITY; start()
             }
         } catch (error: Throwable) {
-            release(deleteOutput = true)
-            throw error
+            release(deleteOutput = true); throw error
         }
+    }
+
+    /** Detaching the display surface pauses frame production without restarting the encoder. */
+    fun setPaused(value: Boolean) {
+        if (stopping.get() || paused == value) return
+        paused = value
+        display?.setSurface(if (value) null else surface)
     }
 
     fun stop() {
         if (stopping.compareAndSet(false, true)) runCatching { codec?.signalEndOfInputStream() }
         drainThread?.join(8_000)
         if (drainThread?.isAlive == true) {
-            runCatching { codec?.stop() }
-            drainThread?.join(1_000)
+            runCatching { codec?.stop() }; drainThread?.join(1_000)
         }
         release(deleteOutput = failure != null)
         failure?.let { throw IllegalStateException("Recording failed", it) }
@@ -103,9 +107,7 @@ class MediaProjectionRecorder(
 
     private fun drain(outputCodec: MediaCodec, outputMuxer: MediaMuxer) {
         val info = MediaCodec.BufferInfo()
-        var track = -1
-        var muxerStarted = false
-        var eos = false
+        var track = -1; var muxerStarted = false; var eos = false
         try {
             while (!eos) {
                 val index = outputCodec.dequeueOutputBuffer(info, 10_000)
@@ -114,14 +116,12 @@ class MediaProjectionRecorder(
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         check(!muxerStarted) { "Output format changed twice" }
                         track = outputMuxer.addTrack(outputCodec.outputFormat)
-                        outputMuxer.start()
-                        muxerStarted = true
+                        outputMuxer.start(); muxerStarted = true
                     }
                     index >= 0 -> {
                         val buffer = outputCodec.getOutputBuffer(index)
                         if (buffer != null && info.size > 0 && muxerStarted) {
-                            buffer.position(info.offset)
-                            buffer.limit(info.offset + info.size)
+                            buffer.position(info.offset); buffer.limit(info.offset + info.size)
                             outputMuxer.writeSampleData(track, buffer, info)
                         }
                         eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
@@ -130,11 +130,8 @@ class MediaProjectionRecorder(
                 }
             }
             check(muxerStarted) { "Encoder returned no output format" }
-        } catch (error: Throwable) {
-            failure = error
-        } finally {
-            if (muxerStarted) runCatching { outputMuxer.stop() }
-        }
+        } catch (error: Throwable) { failure = error }
+        finally { if (muxerStarted) runCatching { outputMuxer.stop() } }
     }
 
     private fun findHardwareEncoder(mime: String): String? =
@@ -147,8 +144,7 @@ class MediaProjectionRecorder(
     private fun release(deleteOutput: Boolean) {
         runCatching { display?.release() }; display = null
         runCatching { surface?.release() }; surface = null
-        runCatching { codec?.stop() }
-        runCatching { codec?.release() }; codec = null
+        runCatching { codec?.stop() }; runCatching { codec?.release() }; codec = null
         runCatching { muxer?.release() }; muxer = null
         runCatching { descriptor?.close() }; descriptor = null
         outputUri?.let { uri ->
