@@ -64,7 +64,12 @@ class FloatingControlService : Service() {
         wm.addView(bubble, params)
         bubble.setOnTouchListener(::onBubbleTouch)
         val filter = IntentFilter(RecordingService.ACTION_STATE_CHANGED)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(stateReceiver, filter, RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(stateReceiver, filter)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(stateReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(stateReceiver, filter)
+        }
         render()
         scheduleFade()
     }
@@ -165,7 +170,8 @@ class FloatingControlService : Service() {
         glyph.text = when { paused -> "Ⅱ"; recording -> "■"; else -> "●" }
         glyph.textSize = if (recording) 18f else 22f
         glyph.setTextColor(Color.WHITE)
-        bubble.background = circle(when { paused -> 0xFFFB8C00.toInt(); recording -> 0xFFE53935.toInt(); else -> 0xD91F1F1F.toInt() })
+        bubble.background = null
+        glyph.background = circle(when { paused -> 0xFFFB8C00.toInt(); recording -> 0xFFE53935.toInt(); else -> 0xD91F1F1F.toInt() })
         bubble.contentDescription = when { paused -> "Đang tạm dừng quay màn hình – nhấn để tiếp tục"; recording -> "Nút quay màn hình – Nhấn để dừng"; else -> "Nút quay màn hình – Nhấn để bắt đầu" }
     }
 
