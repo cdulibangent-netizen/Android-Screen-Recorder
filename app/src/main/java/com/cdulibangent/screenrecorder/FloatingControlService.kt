@@ -161,7 +161,8 @@ class FloatingControlService : Service() {
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) dockToNearestEdge()
+                if (collapsed) expandFromEdge()
+                else if (dragging) dockToNearestEdge()
                 scheduleIdleCollapse()
                 return true
             }
@@ -208,7 +209,7 @@ class FloatingControlService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (windowParams.x + windowParams.width - panelWidth).coerceIn(0, screenWidth() - panelWidth)
+            x = (windowParams.x + windowParams.width - panelWidth).coerceIn(0, maxOf(0, screenWidth() - panelWidth))
             y = (windowParams.y - panelHeight - dp(8)).coerceAtLeast(dp(8))
         }
         utilityPanel = panel
@@ -323,7 +324,7 @@ class FloatingControlService : Service() {
         shape = GradientDrawable.RECTANGLE
         setColor(color)
         cornerRadius = radius.toFloat()
-        setStroke(dp(1), 0x263FFFFFF)
+        setStroke(dp(1), 0x26FFFFFF.toInt())
     }
 
     private fun overlayWindowType() =
