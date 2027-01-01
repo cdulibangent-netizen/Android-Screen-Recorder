@@ -27,8 +27,8 @@ class FloatingControlService : Service() {
     private lateinit var bubble: FrameLayout
     private lateinit var params: WindowManager.LayoutParams
     private val handler = Handler(Looper.getMainLooper())
-    private var recording = false
-    private var paused = false
+    private var recording = RecordingService.isRecordingNow
+    private var paused = RecordingService.isPausedNow
     private var compact = false
     private var menu: FrameLayout? = null
     private var downX = 0f
@@ -85,7 +85,7 @@ class FloatingControlService : Service() {
             }
             MotionEvent.ACTION_UP -> {
                 val duration = android.os.SystemClock.elapsedRealtime() - downAt
-                if (dragging) snapToEdge() else if (duration >= 500) showMenu() else if (duration >= 80) {
+                if (dragging) snapToEdge() else if (compact) toggleCompact() else if (duration >= 500) showMenu() else if (duration >= 80) {
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastTapAt < 320) toggleCompact() else performPrimaryAction()
                     lastTapAt = now
