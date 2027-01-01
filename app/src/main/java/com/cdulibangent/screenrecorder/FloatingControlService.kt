@@ -121,15 +121,16 @@ class FloatingControlService : Service() {
     private fun showMenu() {
         if (menu != null) return
         val panel = FrameLayout(this)
-        val p = WindowManager.LayoutParams(dp(190), dp(190),
+        val p = WindowManager.LayoutParams(dp(210), dp(210),
             if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = (params.x - dp(130)).coerceAtLeast(0); y = (params.y - dp(120)).coerceAtLeast(0) }
         val actions = listOf(
-            Triple("Tạm dừng", 0) { sendRecording(if (paused) RecordingService.ACTION_RESUME else RecordingService.ACTION_PAUSE) },
-            Triple("Chụp", 1) { Toast.makeText(this, "Chụp màn hình sẽ được bổ sung ở bản kế tiếp", Toast.LENGTH_SHORT).show() },
-            Triple("Cài đặt", 2) { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-            Triple("Ẩn", 3) { toggleCompact() }
+            Triple("Tối ưu", 0) { runAutoOptimize() },
+            Triple(if (paused) "Tiếp tục" else "Tạm dừng", 1) { sendRecording(if (paused) RecordingService.ACTION_RESUME else RecordingService.ACTION_PAUSE) },
+            Triple("Chụp", 2) { Toast.makeText(this, "Chụp màn hình đang được hoàn thiện", Toast.LENGTH_SHORT).show() },
+            Triple("Cài đặt", 3) { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            Triple("Ẩn", 4) { toggleCompact() }
         )
         actions.forEach { (label, index, action) ->
             val item = TextView(this).apply {
@@ -137,12 +138,31 @@ class FloatingControlService : Service() {
                 background = circle(if (index == 0) 0xFF3949AB.toInt() else 0xFF30343D.toInt())
                 setOnClickListener { action(); closeMenu(); scheduleFade() }
             }
-            val positions = arrayOf(Gravity.TOP or Gravity.END, Gravity.TOP or Gravity.START, Gravity.BOTTOM or Gravity.START, Gravity.BOTTOM or Gravity.END)
-            panel.addView(item, FrameLayout.LayoutParams(dp(76), dp(48), positions[index]).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
+            val positions = arrayOf(
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL, Gravity.TOP or Gravity.END,
+                Gravity.BOTTOM or Gravity.END, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                Gravity.BOTTOM or Gravity.START
+            )
+            panel.addView(item, FrameLayout.LayoutParams(dp(76), dp(48), positions[index]).apply {
+                setMargins(dp(8), dp(8), dp(8), dp(8))
+            })
         }
         menu = panel
         wm.addView(panel, p)
         panel.alpha = 0f; panel.animate().alpha(1f).setDuration(220).start()
+    }
+
+    private fun runAutoOptimize() {
+        Toast.makeText(this, "Đang phân tích thiết bị…", Toast.LENGTH_SHORT).show()
+        Thread({
+            val result = runCatching { DeviceCapabilityAnalyzer(applicationContext).analyze() }
+            result.onSuccess {
+                RecorderConfigStore.save(applicationContext, it.recommended)
+                handler.post { Toast.makeText(this, "Đã tối ưu cấu hình quay", Toast.LENGTH_SHORT).show() }
+            }.onFailure {
+                handler.post { Toast.makeText(this, "Không thể tối ưu: ${it.message}", Toast.LENGTH_SHORT).show() }
+            }
+        }, "Overlay-AutoOptimize").start()
     }
 
     private fun closeMenu() { menu?.let { runCatching { wm.removeView(it) } }; menu = null }
