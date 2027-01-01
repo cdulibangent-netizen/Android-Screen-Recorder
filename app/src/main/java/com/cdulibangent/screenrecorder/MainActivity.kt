@@ -3,7 +3,9 @@ package com.cdulibangent.screenrecorder
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
 import java.util.concurrent.Executors
@@ -12,6 +14,7 @@ class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var status: TextView
     private lateinit var result: TextView
+    private lateinit var floatingButton: Button
     private val requestCaptureCode = 7301
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,16 +22,49 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         status = findViewById(R.id.status)
         result = findViewById(R.id.config_result)
+        floatingButton = findViewById(R.id.floating_toggle)
         findViewById<Button>(R.id.auto_optimize).setOnClickListener { optimize() }
-        findViewById<Button>(R.id.start_recording).setOnClickListener {
-            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            @Suppress("DEPRECATION")
-            startActivityForResult(manager.createScreenCaptureIntent(), requestCaptureCode)
-        }
+        floatingButton.setOnClickListener { toggleFloating() }
+        findViewById<Button>(R.id.start_recording).setOnClickListener { requestCapture() }
         findViewById<Button>(R.id.stop_recording).setOnClickListener {
             startService(Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_STOP))
             status.text = "Đã gửi lệnh dừng ghi hình"
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateFloatingButton()
+    }
+
+    private fun toggleFloating() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            status.text = "Hãy cấp quyền Hiển thị trên ứng dụng khác"
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        if (FloatingState.isRunning) {
+            stopService(Intent(this, FloatingControlService::class.java))
+            FloatingState.isRunning = false
+            status.text = "Đã tắt nút nổi"
+        } else {
+            startService(Intent(this, FloatingControlService::class.java))
+            FloatingState.isRunning = true
+            status.text = "Nút nổi đã bật"
+        }
+        updateFloatingButton()
+    }
+
+    private fun updateFloatingButton() {
+        if (::floatingButton.isInitialized) {
+            floatingButton.text = if (FloatingState.isRunning) "TẮT NÚT NỔI" else "BẬT NÚT NỔI"
+        }
+    }
+
+    private fun requestCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        @Suppress("DEPRECATION")
+        startActivityForResult(manager.createScreenCaptureIntent(), requestCaptureCode)
     }
 
     @Deprecated("Uses the platform activity result API for compatibility without extra dependencies")
@@ -70,8 +106,8 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onDestroy() {
-        worker.shutdown()
-        super.onDestroy()
-    }
+    override fun onDestroy() { worker.shutdown(); super.onDestroy() }
 }
+
+/** Process-local UI hint; the overlay itself is a started service. */
+object FloatingState { @Volatile var isRunning: Boolean = false }
